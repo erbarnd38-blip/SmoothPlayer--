@@ -1,0 +1,604 @@
+name: Build Smooth Player 2.0 APK
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate Android project files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/java/com/example/smoothplayer app/src/main/res/values
+          mkdir -p .github/workflows
+          cat > 'README_BN.txt' <<'FILE_CONTENT_0_END'
+          SMOOTH PLAYER 2.0 — বাংলা নির্দেশনা
+          ====================================
+          
+          এই ZIP একটি Android Studio / GitHub Actions প্রজেক্ট। Package ID আগের মতো:
+          com.example.smoothplayer
+          Version: 2.0 (versionCode 2)
+          
+          ফিচার:
+          - Media3 ExoPlayer দিয়ে স্থানীয় ভিডিও প্লেব্যাক
+          - ফোনের ডিভাইস/কোডেক সমর্থন অনুযায়ী 2K/4K/8K প্লেব্যাকের চেষ্টা
+          - Smart / Original নামে দুটি UI মোড (দুটিই সোর্স ভিডিও রূপান্তর করে না)
+          - SRT সাবটাইটেল ফাইল যোগ করার ব্যবস্থা
+          - Live AI বাংলা ক্যাপশন: Android SpeechRecognizer মাইক্রোফোন দিয়ে ফোনের স্পিকারের শব্দ শুনে
+            কথাকে টেক্সটে রূপান্তর করে, তারপর Gemini API-তে বাংলা অনুবাদ পাঠায়
+          - ইন্টারনেট/API না থাকলে AI ক্যাপশন কাজ করবে না; সাধারণ ভিডিও প্লেয়ার চলবে
+          - PIN-সুরক্ষিত AES-GCM encrypted Private Vault
+          - Fingerprint/biometric অথবা PIN দিয়ে Vault UI আনলক
+          
+          গুরুত্বপূর্ণ সীমাবদ্ধতা ও সতর্কতা:
+          1) 8K/10K চালানোর গ্যারান্টি নেই। ফোনের হার্ডওয়্যার decoder, codec (যেমন HEVC/AV1),
+             frame rate, bitrate, thermal limits ও Android MediaCodec সাপোর্টের ওপর নির্ভর করে।
+          2) লাইভ সাবটাইটেল প্রকৃত direct digital audio capture নয়। ফোনের মাইক্রোফোন স্পিকারের শব্দ শুনবে;
+             স্পিকার ভলিউম/পরিবেশের কারণে ভুল বা দেরি হতে পারে। Android SpeechRecognizer ডিভাইসের
+             speech service ব্যবহার করে; Gemini-তে শুধু শনাক্ত হওয়া টেক্সট পাঠানো হয়।
+          3) Gemini API Key অ্যাপ চালুর সময় হাতে দিতে হয় এবং শুধু বর্তমান অ্যাপ সেশনে রাখা হয়।
+             API ব্যবহার করলে Google-এর নিয়ম, কোটা ও সম্ভাব্য খরচ প্রযোজ্য। API Key কাউকে দেবেন না।
+          4) Vault-এ ভিডিওর একটি এনক্রিপ্টেড কপি তৈরি হয়; মূল ভিডিও নিজে থেকে মুছে যায় না।
+             Fingerprint এই অ্যাপের Vault স্ক্রিনে প্রবেশ নিয়ন্ত্রণ করে; AES key Android Keystore-এ থাকে।
+             অ্যাপ ডেটা ক্লিয়ার/আনইনস্টল করলে Vault-এর key হারিয়ে ফাইল পুনরুদ্ধার অসম্ভব হতে পারে।
+             তাই গুরুত্বপূর্ণ ভিডিওর অন্য নিরাপদ ব্যাকআপ রাখুন।
+          5) এই প্রজেক্টের debug APK আগের debug signing key-এর সঙ্গে একই নাও হতে পারে।
+             আগের APK-এর signing key আলাদা হলে Android সরাসরি update install করতে দেবে না;
+             তখন পুরোনো অ্যাপ uninstall করলে স্থানীয় app data হারাতে পারে।
+          6) এই build-এ YouTube/Facebook downloader, AI dubbing, background playback এবং online streaming
+             service downloader অন্তর্ভুক্ত নয়।
+          
+          GitHub-এ ব্যবহার:
+          - ZIP extract করুন।
+          - সব ফাইল GitHub repository-র root-এ upload করুন; .github/workflows/build.yml-ও থাকতে হবে।
+          - Actions tab থেকে Build Smooth Player 2.0 APK workflow চালান।
+          - Artifacts থেকে Smooth-Player-2.0-APK ডাউনলোড করুন।
+          
+          এই সোর্সকে বাস্তব ডিভাইসে পরীক্ষা না করে production-ready বা bug-free বলা হচ্ছে না।
+          FILE_CONTENT_0_END
+          cat > 'build.gradle.kts' <<'FILE_CONTENT_1_END'
+          plugins {
+              id("com.android.application") version "8.7.3" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+          }
+          FILE_CONTENT_1_END
+          cat > 'settings.gradle.kts' <<'FILE_CONTENT_2_END'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "SmoothPlayer"
+          include(":app")
+          FILE_CONTENT_2_END
+          cat > 'gradle.properties' <<'FILE_CONTENT_3_END'
+          org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          kotlin.code.style=official
+          org.gradle.parallel=true
+          FILE_CONTENT_3_END
+          cat > 'app/build.gradle.kts' <<'FILE_CONTENT_4_END'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+          
+          android {
+              namespace = "com.example.smoothplayer"
+              compileSdk = 35
+              defaultConfig {
+                  applicationId = "com.example.smoothplayer"
+                  minSdk = 24
+                  targetSdk = 35
+                  versionCode = 2
+                  versionName = "2.0"
+              }
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions { jvmTarget = "17" }
+          }
+          
+          dependencies {
+              val media3 = "1.5.1"
+              implementation("androidx.appcompat:appcompat:1.7.0")
+              implementation("androidx.activity:activity-ktx:1.9.3")
+              implementation("androidx.biometric:biometric:1.1.0")
+              implementation("androidx.media3:media3-common:$media3")
+              implementation("androidx.media3:media3-exoplayer:$media3")
+              implementation("androidx.media3:media3-ui:$media3")
+          }
+          FILE_CONTENT_4_END
+          cat > 'app/src/main/AndroidManifest.xml' <<'FILE_CONTENT_5_END'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.RECORD_AUDIO" />
+              <uses-feature android:name="android.hardware.fingerprint" android:required="false" />
+              <application
+                  android:allowBackup="false"
+                  android:label="Smooth Player"
+                  android:usesCleartextTraffic="false"
+                  android:theme="@style/Theme.SmoothPlayer">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:screenOrientation="unspecified"
+                      android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          FILE_CONTENT_5_END
+          cat > 'app/src/main/java/com/example/smoothplayer/MainActivity.kt' <<'FILE_CONTENT_6_END'
+          package com.example.smoothplayer
+          
+          import android.Manifest
+          import android.content.Intent
+          import android.content.pm.PackageManager
+          import android.net.Uri
+          import android.os.Bundle
+          import android.os.Handler
+          import android.os.Looper
+          import android.speech.RecognitionListener
+          import android.speech.RecognizerIntent
+          import android.speech.SpeechRecognizer
+          import android.text.InputType
+          import android.view.Gravity
+          import android.view.View
+          import android.view.ViewGroup
+          import android.widget.*
+          import androidx.activity.result.contract.ActivityResultContracts
+          import androidx.appcompat.app.AlertDialog
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.biometric.BiometricManager
+          import androidx.biometric.BiometricPrompt
+          import androidx.core.content.ContextCompat
+          import androidx.media3.common.MediaItem
+          import androidx.media3.common.MimeTypes
+          import androidx.media3.common.Player
+          import androidx.media3.exoplayer.ExoPlayer
+          import androidx.media3.ui.PlayerView
+          import org.json.JSONObject
+          import java.io.File
+          import java.io.FileInputStream
+          import java.io.FileOutputStream
+          import java.net.HttpURLConnection
+          import java.net.URL
+          import java.security.MessageDigest
+          import java.security.SecureRandom
+          import java.util.concurrent.Executors
+          import javax.crypto.Cipher
+          import javax.crypto.KeyGenerator
+          import javax.crypto.SecretKey
+          import javax.crypto.SecretKeyFactory
+          import javax.crypto.spec.GCMParameterSpec
+          import javax.crypto.spec.PBEKeySpec
+          
+          class MainActivity : AppCompatActivity() {
+              private lateinit var player: ExoPlayer
+              private lateinit var playerView: PlayerView
+              private lateinit var status: TextView
+              private lateinit var caption: TextView
+              private lateinit var modeButton: Button
+              private lateinit var vaultAddButton: Button
+              private var selectedVideo: Uri? = null
+              private var selectedSubtitle: Uri? = null
+              private var smartMode = true
+              private var speechRecognizer: SpeechRecognizer? = null
+              private var liveRunning = false
+              private var geminiKey: String? = null
+              private var sourceLanguage = "hi-IN"
+              private val worker = Executors.newSingleThreadExecutor()
+              private val mainHandler = Handler(Looper.getMainLooper())
+          
+              private val videoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                  if (uri != null) {
+                      selectedVideo = uri
+                      runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                      playSelectedVideo()
+                  }
+              }
+              private val subtitlePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                  if (uri != null) {
+                      selectedSubtitle = uri
+                      runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                      playSelectedVideo()
+                      status.text = "সাবটাইটেল ফাইল যোগ হয়েছে।"
+                  }
+              }
+              private val audioPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                  if (granted) askGeminiKeyAndStart() else toast("লাইভ সাবটাইটেলের জন্য মাইক্রোফোন অনুমতি প্রয়োজন।")
+              }
+          
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  window.statusBarColor = android.graphics.Color.rgb(16,17,22)
+                  window.navigationBarColor = android.graphics.Color.rgb(16,17,22)
+                  buildUi()
+                  player = ExoPlayer.Builder(this).build()
+                  playerView.player = player
+                  playerView.keepScreenOn = true
+                  player.addListener(object : Player.Listener {
+                      override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                          status.text = "ভিডিও চালানো যায়নি: ${error.errorCodeName}. কোডেক ফোনে সমর্থিত কি না দেখুন।"
+                      }
+                  })
+              }
+          
+              private fun buildUi() {
+                  val bg = 0xFF101116.toInt()
+                  val white = 0xFFF3F4F6.toInt()
+                  val root = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(dp(12), dp(8), dp(12), dp(12))
+                      setBackgroundColor(bg)
+                  }
+                  val title = TextView(this).apply {
+                      text = "SMOOTH PLAYER 2.0"
+                      textSize = 21f; setTextColor(white); gravity = Gravity.CENTER_VERTICAL
+                      setPadding(dp(4), dp(8), dp(4), dp(10))
+                  }
+                  root.addView(title)
+                  val videoFrame = FrameLayout(this)
+                  playerView = PlayerView(this).apply { useController = true; setBackgroundColor(0xFF000000.toInt()) }
+                  videoFrame.addView(playerView, FrameLayout.LayoutParams(-1, dp(225)))
+                  caption = TextView(this).apply {
+                      text = ""; textSize = 20f; gravity = Gravity.CENTER
+                      setTextColor(android.graphics.Color.WHITE)
+                      setShadowLayer(5f, 1f, 2f, android.graphics.Color.BLACK)
+                      setPadding(dp(12), dp(6), dp(12), dp(12))
+                      setBackgroundColor(0x44000000)
+                      visibility = View.GONE
+                  }
+                  val capParams = FrameLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM)
+                  videoFrame.addView(caption, capParams)
+                  root.addView(videoFrame)
+          
+                  status = TextView(this).apply {
+                      text = "ভিডিও বাছুন। 4K/8K প্লেব্যাক ফোনের প্রসেসর, ডিকোডার ও কোডেকের ওপর নির্ভর করে।"
+                      textSize = 12f; setTextColor(0xFFB8BEC9.toInt()); setPadding(dp(4), dp(10), dp(4), dp(8))
+                  }
+                  root.addView(status)
+                  root.addView(button("ভিডিও বাছুন") { videoPicker.launch(arrayOf("video/*")) })
+                  root.addView(button("সাবটাইটেল ফাইল যোগ করুন (SRT/VTT)") {
+                      subtitlePicker.launch(arrayOf("application/x-subrip", "text/vtt", "text/plain", "application/octet-stream"))
+                  })
+                  modeButton = button("Smart Mode: ON") {
+                      smartMode = !smartMode
+                      modeButton.text = if (smartMode) "Smart Mode: ON" else "Original Mode: ON"
+                      status.text = if (smartMode) "Smart Mode: ডিভাইসের ডিফল্ট ডিকোডার/অ্যাডাপ্টিভ আচরণ ব্যবহার হচ্ছে।" else "Original Mode: সোর্সের রেজোলিউশন কমানো হচ্ছে না।"
+                  }
+                  root.addView(modeButton)
+                  root.addView(button("Live AI বাংলা Subtitle চালু / বন্ধ") {
+                      if (liveRunning) stopLiveCaptions() else startLiveCaptions()
+                  })
+                  root.addView(button("Private Vault-এ বর্তমান ভিডিও রাখুন") { askPinAndEncryptSelectedVideo() }.also { vaultAddButton = it })
+                  root.addView(button("Private Vault খুলুন") { unlockVault() })
+                  val note = TextView(this).apply {
+                      text = "লাইভ ক্যাপশনের জন্য ফোনের মাইক্রোফোন সিনেমার স্পিকারের শব্দ শুনবে। তাই স্পিকার চালু ও শব্দ পরিষ্কার রাখুন। ইন্টারনেট ও Gemini API Key লাগবে।"
+                      textSize = 11f; setTextColor(0xFF8E96A3.toInt()); setPadding(dp(4), dp(8), dp(4), dp(4))
+                  }
+                  root.addView(note)
+                  val scroll = ScrollView(this).apply { addView(root) }
+                  setContentView(scroll)
+              }
+          
+              private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+              private fun button(label: String, action: () -> Unit) = Button(this).apply {
+                  text = label; isAllCaps = false; setOnClickListener { action() }
+              }
+          
+              private fun playSelectedVideo() {
+                  val video = selectedVideo ?: return
+                  val itemBuilder = MediaItem.Builder().setUri(video)
+                  val sub = selectedSubtitle
+                  if (sub != null) {
+                      val config = MediaItem.SubtitleConfiguration.Builder(sub)
+                          .setMimeType(MimeTypes.APPLICATION_SUBRIP)
+                          .setLanguage("bn")
+                          .setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_DEFAULT)
+                          .build()
+                      itemBuilder.setSubtitleConfigurations(listOf(config))
+                  }
+                  player.setMediaItem(itemBuilder.build())
+                  player.prepare(); player.playWhenReady = true
+                  vaultAddButton.isEnabled = true
+                  status.text = "ভিডিও চালু। রেজোলিউশন/কোডেক ডিভাইসের ক্ষমতা অনুযায়ী চলবে।"
+              }
+          
+              // Live captions: Android speech recognition hears the movie from the phone speaker.
+              private fun startLiveCaptions() {
+                  if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                      toast("এই ফোনে Speech Recognition পাওয়া যায়নি।"); return
+                  }
+                  if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                      audioPermission.launch(Manifest.permission.RECORD_AUDIO); return
+                  }
+                  askGeminiKeyAndStart()
+              }
+          
+              private fun askGeminiKeyAndStart() {
+                  val input = EditText(this).apply {
+                      hint = "Gemini API Key"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                  }
+                  AlertDialog.Builder(this).setTitle("Live AI বাংলা Subtitle")
+                      .setMessage("Google AI Studio থেকে নিজের Gemini API Key দিন। Key শুধু এই অ্যাপ সেশনে রাখা হবে; স্থায়ীভাবে সেভ হবে না।")
+                      .setView(input).setNegativeButton("বাতিল", null)
+                      .setPositiveButton("চালু করুন") { _, _ ->
+                          val key = input.text.toString().trim()
+                          if (key.isBlank()) { toast("API Key দিন"); return@setPositiveButton }
+                          geminiKey = key
+                          sourceLanguage = "hi-IN"
+                          beginSpeechRecognition()
+                      }.show()
+              }
+          
+              private fun beginSpeechRecognition() {
+                  stopRecognizerOnly()
+                  speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
+                  speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+                      override fun onReadyForSpeech(params: Bundle?) { liveRunning = true; status.text = "লাইভ AI সাবটাইটেল শুনছে…" }
+                      override fun onBeginningOfSpeech() {}
+                      override fun onRmsChanged(rmsdB: Float) {}
+                      override fun onBufferReceived(buffer: ByteArray?) {}
+                      override fun onEndOfSpeech() { scheduleRecognitionRestart() }
+                      override fun onError(error: Int) { scheduleRecognitionRestart() }
+                      override fun onResults(results: Bundle?) {
+                          val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                          if (!spoken.isNullOrBlank()) translateAndShow(spoken)
+                          scheduleRecognitionRestart()
+                      }
+                      override fun onPartialResults(partialResults: Bundle?) {}
+                      override fun onEvent(eventType: Int, params: Bundle?) {}
+                  })
+                  liveRunning = true
+                  startRecognitionRequest()
+              }
+          
+              private fun startRecognitionRequest() {
+                  if (!liveRunning) return
+                  val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                      putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                      putExtra(RecognizerIntent.EXTRA_LANGUAGE, sourceLanguage)
+                      putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                      putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                  }
+                  runCatching { speechRecognizer?.startListening(intent) }.onFailure { scheduleRecognitionRestart() }
+              }
+          
+              private fun scheduleRecognitionRestart() {
+                  if (liveRunning) mainHandler.postDelayed({ startRecognitionRequest() }, 500)
+              }
+          
+              private fun translateAndShow(spoken: String) {
+                  val key = geminiKey ?: return
+                  worker.execute {
+                      try {
+                          val prompt = "Translate this short spoken dialogue into natural Bengali. Return only the Bengali translation, no explanation: $spoken"
+                          val body = JSONObject().put("contents", org.json.JSONArray().put(
+                              JSONObject().put("parts", org.json.JSONArray().put(JSONObject().put("text", prompt)))
+                          )).put("generationConfig", JSONObject().put("temperature", 0.2).put("maxOutputTokens", 120))
+                          val conn = (URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent").openConnection() as HttpURLConnection)
+                          conn.requestMethod = "POST"; conn.connectTimeout = 12000; conn.readTimeout = 15000
+                          conn.setRequestProperty("Content-Type", "application/json")
+                          conn.setRequestProperty("x-goog-api-key", key)
+                          conn.doOutput = true
+                          conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                          val code = conn.responseCode
+                          val response = (if (code in 200..299) conn.inputStream else conn.errorStream).bufferedReader().use { it.readText() }
+                          conn.disconnect()
+                          if (code !in 200..299) throw IllegalStateException("Gemini API HTTP $code")
+                          val text = JSONObject(response).getJSONArray("candidates").getJSONObject(0)
+                              .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text").trim()
+                          mainHandler.post {
+                              caption.text = text; caption.visibility = View.VISIBLE
+                              status.text = "লাইভ বাংলা সাবটাইটেল চালু।"
+                          }
+                      } catch (e: Exception) {
+                          mainHandler.post { status.text = "AI অনুবাদে সমস্যা: ${e.message ?: "নেটওয়ার্ক/API পরীক্ষা করুন"}" }
+                      }
+                  }
+              }
+          
+              private fun stopRecognizerOnly() {
+                  runCatching { speechRecognizer?.stopListening() }
+                  runCatching { speechRecognizer?.destroy() }
+                  speechRecognizer = null
+              }
+          
+              private fun stopLiveCaptions() {
+                  liveRunning = false; stopRecognizerOnly(); geminiKey = null
+                  caption.visibility = View.GONE; caption.text = ""
+                  status.text = "লাইভ AI সাবটাইটেল বন্ধ। ভিডিও চলতে থাকবে।"
+              }
+          
+              // Private Vault: AES-GCM encrypted copies inside app-private storage.
+              private fun askPinAndEncryptSelectedVideo() {
+                  val uri = selectedVideo ?: run { toast("আগে একটি ভিডিও বাছুন"); return }
+                  val prefs = getSharedPreferences("vault", MODE_PRIVATE)
+                  val saved = prefs.getString("pin_hash", null)
+                  val input = EditText(this).apply {
+                      hint = if (saved == null) "নতুন ৬ সংখ্যার PIN" else "Vault PIN দিন"
+                      inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                  }
+                  AlertDialog.Builder(this).setTitle("Private Vault")
+                      .setMessage(if (saved == null) "প্রথমে ৬ বা তার বেশি সংখ্যার PIN তৈরি করুন" else "Vault PIN দিয়ে ভিডিও এনক্রিপ্ট করুন")
+                      .setView(input).setNegativeButton("বাতিল", null)
+                      .setPositiveButton("এনক্রিপ্ট করে রাখুন") { _, _ ->
+                          val pin = input.text.toString()
+                          if (pin.length < 6 || pin.any { !it.isDigit() }) { toast("কমপক্ষে ৬ সংখ্যার PIN দিন"); return@setPositiveButton }
+                          if (saved != null && !verifyPin(pin, prefs.getString("pin_salt", "")!!, saved)) {
+                              toast("PIN সঠিক নয়"); return@setPositiveButton
+                          }
+                          if (saved == null) {
+                              val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+                              prefs.edit().putString("pin_salt", salt).putString("pin_hash", hashPin(pin, salt)).apply()
+                          }
+                          encryptVideo(uri)
+                      }.show()
+              }
+          
+              private fun hashPin(pin: String, saltHex: String): String {
+                  val salt = saltHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+                  val spec = PBEKeySpec(pin.toCharArray(), salt, 120000, 256)
+                  return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded.joinToString("") { "%02x".format(it) }
+              }
+              private fun verifyPin(pin: String, salt: String, expected: String) =
+                  MessageDigest.isEqual(hashPin(pin, salt).toByteArray(), expected.toByteArray())
+          
+              private fun vaultKey(): SecretKey {
+                  val alias = "SmoothPlayerVaultAES"
+                  val ks = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+                  (ks.getKey(alias, null) as? SecretKey)?.let { return it }
+                  val gen = KeyGenerator.getInstance("AES", "AndroidKeyStore")
+                  gen.init(android.security.keystore.KeyGenParameterSpec.Builder(alias,
+                      android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT)
+                      .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+                      .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+                      .setRandomizedEncryptionRequired(true).build())
+                  return gen.generateKey()
+              }
+          
+              private fun encryptVideo(uri: Uri) {
+                  try {
+                      val dir = File(filesDir, "private_vault").apply { mkdirs() }
+                      val out = File(dir, "vault_${System.currentTimeMillis()}.spv")
+                      val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, vaultKey()) }
+                      FileOutputStream(out).use { fos ->
+                          fos.write(cipher.iv)
+                          contentResolver.openInputStream(uri)?.use { input ->
+                              val buffer = ByteArray(64 * 1024)
+                              while (true) {
+                                  val n = input.read(buffer); if (n < 0) break
+                                  cipher.update(buffer, 0, n)?.let { fos.write(it) }
+                              }
+                          } ?: throw IllegalStateException("ভিডিও ফাইল পড়া যায়নি")
+                          fos.write(cipher.doFinal())
+                      }
+                      val prefs = getSharedPreferences("vault", MODE_PRIVATE)
+                      val names = prefs.getStringSet("items", emptySet())!!.toMutableSet()
+                      names.add(out.name); prefs.edit().putStringSet("items", names).apply()
+                      toast("ভিডিও এনক্রিপ্ট করে Private Vault-এ রাখা হয়েছে। মূল ভিডিও মুছে যায়নি।")
+                  } catch (e: Exception) { toast("Vault-এ রাখা যায়নি: ${e.message}") }
+              }
+          
+              private fun unlockVault() {
+                  val prefs = getSharedPreferences("vault", MODE_PRIVATE)
+                  if (prefs.getString("pin_hash", null) == null) { toast("আগে একটি ভিডিও Vault-এ রেখে PIN তৈরি করুন"); return }
+                  val manager = BiometricManager.from(this)
+                  val canBio = manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
+                  val choices = if (canBio) arrayOf("Fingerprint / Biometric", "PIN দিয়ে খুলুন") else arrayOf("PIN দিয়ে খুলুন")
+                  AlertDialog.Builder(this).setTitle("Private Vault আনলক")
+                      .setItems(choices) { _, which -> if (canBio && which == 0) authenticateBiometric() else askVaultPin() }
+                      .setNegativeButton("বাতিল", null).show()
+              }
+          
+              private fun authenticateBiometric() {
+                  val executor = ContextCompat.getMainExecutor(this)
+                  val prompt = BiometricPrompt(this, executor, object : BiometricPrompt.AuthenticationCallback() {
+                      override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { showVaultItems() }
+                      override fun onAuthenticationError(errorCode: Int, errString: CharSequence) { toast("Biometric: $errString") }
+                      override fun onAuthenticationFailed() { toast("Fingerprint মেলেনি") }
+                  })
+                  val info = BiometricPrompt.PromptInfo.Builder().setTitle("Smooth Player Vault")
+                      .setSubtitle("Fingerprint দিয়ে Private Vault খুলুন")
+                      .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                      .setNegativeButtonText("বাতিল").build()
+                  prompt.authenticate(info)
+              }
+          
+              private fun askVaultPin() {
+                  val input = EditText(this).apply { hint = "Vault PIN"; inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD }
+                  AlertDialog.Builder(this).setTitle("PIN দিয়ে Vault খুলুন").setView(input)
+                      .setNegativeButton("বাতিল", null).setPositiveButton("খুলুন") { _, _ ->
+                          val prefs = getSharedPreferences("vault", MODE_PRIVATE)
+                          val salt = prefs.getString("pin_salt", "") ?: ""
+                          val expected = prefs.getString("pin_hash", "") ?: ""
+                          if (verifyPin(input.text.toString(), salt, expected)) showVaultItems() else toast("PIN সঠিক নয়")
+                      }.show()
+              }
+          
+              private fun showVaultItems() {
+                  val prefs = getSharedPreferences("vault", MODE_PRIVATE)
+                  val files = prefs.getStringSet("items", emptySet())!!.toList().filter { File(File(filesDir, "private_vault"), it).exists() }
+                  if (files.isEmpty()) { toast("Vault খালি"); return }
+                  AlertDialog.Builder(this).setTitle("Private Videos")
+                      .setItems(files.mapIndexed { i, _ -> "Private Video ${i + 1}" }.toTypedArray()) { _, which -> decryptAndPlay(files[which]) }
+                      .setNegativeButton("বন্ধ", null).show()
+              }
+          
+              private fun decryptAndPlay(fileName: String) {
+                  try {
+                      val inputFile = File(File(filesDir, "private_vault"), fileName)
+                      val cache = File(cacheDir, "vault_play_${System.currentTimeMillis()}.mp4")
+                      FileInputStream(inputFile).use { fis ->
+                          val iv = ByteArray(12); if (fis.read(iv) != 12) throw IllegalStateException("Vault file নষ্ট")
+                          val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, vaultKey(), GCMParameterSpec(128, iv)) }
+                          FileOutputStream(cache).use { fos ->
+                              val buffer = ByteArray(64 * 1024)
+                              while (true) {
+                                  val n = fis.read(buffer); if (n < 0) break
+                                  cipher.update(buffer, 0, n)?.let { fos.write(it) }
+                              }
+                              fos.write(cipher.doFinal())
+                          }
+                      }
+                      selectedSubtitle = null
+                      selectedVideo = Uri.fromFile(cache)
+                      player.setMediaItem(MediaItem.fromUri(selectedVideo!!)); player.prepare(); player.playWhenReady = true
+                      status.text = "Private Vault থেকে ডিক্রিপ্ট করা ভিডিও চালু। সাময়িক ফাইল অ্যাপের cache-এ আছে।"
+                  } catch (e: Exception) { toast("ভিডিও খোলা যায়নি: ${e.message}") }
+              }
+          
+              private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+          
+              override fun onStop() {
+                  super.onStop()
+                  player.pause()
+                  if (liveRunning) stopLiveCaptions()
+              }
+              override fun onDestroy() {
+                  stopLiveCaptions()
+                  player.release()
+                  worker.shutdownNow()
+                  super.onDestroy()
+              }
+          }
+          FILE_CONTENT_6_END
+          cat > 'app/src/main/res/values/styles.xml' <<'FILE_CONTENT_7_END'
+          <resources>
+              <style name="Theme.SmoothPlayer" parent="Theme.AppCompat.DayNight.NoActionBar">
+                  <item name="colorAccent">#35C7A5</item>
+                  <item name="android:fontFamily">sans</item>
+                  <item name="android:statusBarColor">#101116</item>
+                  <item name="android:navigationBarColor">#101116</item>
+                  <item name="android:windowLightStatusBar">false</item>
+              </style>
+          </resources>
+          FILE_CONTENT_7_END
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build debug APK
+        run: gradle assembleDebug --no-daemon
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Smooth-Player-2.0-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
